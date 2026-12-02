@@ -7,7 +7,7 @@
 # Both stages use the same Debian release, so the compiled Bun binary finds
 # the same glibc at run time.
 
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 ARG DEBIAN_RELEASE=bookworm
 
 # --- build: one self-contained executable, so a cold start skips Bun's

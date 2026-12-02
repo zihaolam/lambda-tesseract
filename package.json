@@ -9,7 +9,8 @@
     "build": "bun build --compile --minify src/main.ts --outfile dist/ocr"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "typescript": "5.9.3"
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }
