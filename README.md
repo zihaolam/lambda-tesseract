@@ -66,8 +66,27 @@ The answer:
 Tesseract lines over the whole page, from 0. A line with no word still takes
 a number. This is the same shape as `LayoutWord` in lawdify-insurance.
 
-Errors: `400` empty body, `405` not POST, `413` too large, `422` not an image,
-`500` engine failure. A direct invoke fails the invocation instead.
+### Errors
+
+Each failure is a `TaggedError` from
+[`better-result`](https://github.com/dmmulroy/better-result), and each
+fallible function returns a `Result` instead of throwing. `httpErrorOf` in
+`src/handler.ts` maps each error to its status with an exhaustive
+`matchError`, so a new error type does not compile until it has a status.
+
+| Error                                             | HTTP | Cause                                                 |
+| ------------------------------------------------- | ---- | ----------------------------------------------------- |
+| `MissingImageError`, `EmptyImageError`            | 400  | No image, or an empty body                            |
+| —                                                 | 405  | Not POST                                              |
+| `ImageTooLargeError`                              | 413  | Above the payload limit                               |
+| `ImageDecodeError`                                | 422  | Leptonica cannot read the bytes                       |
+| `RecognizeError`, `FfiCallError`, `TsvParseError` | 500  | Our failure. The body says only "recognition failed". |
+
+A direct invoke fails the invocation with `errorType` set to the error's
+tag. A handler that throws is a defect: the runtime reports it as a
+`HandlerDefectError`. If the engine cannot start (`LibraryLoadError`,
+`EngineInitError`, `ConfigError`), the runtime posts it to `/init/error` and
+exits.
 
 ## Settings
 

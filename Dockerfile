@@ -14,7 +14,8 @@ ARG DEBIAN_RELEASE=bookworm
 # --- transpile step and the image needs no node_modules.
 FROM oven/bun:${BUN_VERSION}-debian AS build
 WORKDIR /src
-COPY package.json tsconfig.json ./
+COPY package.json bun.lock tsconfig.json ./
+RUN bun install --frozen-lockfile --production
 COPY src ./src
 RUN bun build --compile --minify src/main.ts --outfile /out/ocr
 

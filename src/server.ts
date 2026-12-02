@@ -9,15 +9,49 @@
  * so the server reads one page at a time too; others wait their turn. Run
  * one container for each vCPU you want busy.
  */
-import { recognize, type Recognizer } from "./handler";
+import { Result, TaggedError } from "better-result";
+import {
+  httpErrorOf,
+  logIfServerError,
+  recognize,
+  type Recognizer,
+} from "./handler";
 
 const MAX_IMAGE_BYTES = 20_000_000;
 
-export const serve = (engine: Recognizer, engineName: string, port: number) =>
+/** The request body could not be read: the client went away. */
+export class BodyReadError extends TaggedError("BodyReadError")<{
+  cause: unknown;
+  message: string;
+}> {}
+
+const readBody = (req: Request) =>
+  Result.tryPromise({
+    try: async () => new Uint8Array(await req.arrayBuffer()),
+    catch: (cause) =>
+      new BodyReadError({ cause, message: "could not read the request body" }),
+  });
+
+const recognizeRequest = async (engine: Recognizer, req: Request) => {
+  const body = await readBody(req);
+  if (body.isErr())
+    return Response.json({ error: body.error.message }, { status: 400 });
+  const recognized = recognize(engine, body.value);
+  return recognized.match({
+    ok: (value) => Response.json(value),
+    err: (err) => {
+      logIfServerError(err);
+      const { status, message } = httpErrorOf(err);
+      return Response.json({ error: message }, { status });
+    },
+  });
+};
+
+export const serve = (engine: Recognizer, port: number) =>
   Bun.serve({
     port,
     maxRequestBodySize: MAX_IMAGE_BYTES,
-    async fetch(req) {
+    fetch(req) {
       const { pathname } = new URL(req.url);
       if (pathname === "/health") return new Response("ok");
       if (pathname !== "/recognize")
@@ -27,16 +61,6 @@ export const serve = (engine: Recognizer, engineName: string, port: number) =>
           { error: "use POST with the image as the body" },
           { status: 405 },
         );
-      const image = new Uint8Array(await req.arrayBuffer());
-      if (image.byteLength === 0)
-        return Response.json({ error: "the image is empty" }, { status: 400 });
-      try {
-        return Response.json(recognize(engine, engineName, image));
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("could not decode"))
-          return Response.json({ error: err.message }, { status: 422 });
-        console.error(err);
-        return Response.json({ error: "recognition failed" }, { status: 500 });
-      }
+      return recognizeRequest(engine, req);
     },
   });

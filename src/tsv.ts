@@ -13,6 +13,7 @@
  *              left top width height conf text
  * Levels: 1 page, 2 block, 3 paragraph, 4 line, 5 word.
  */
+import { Result, TaggedError } from "better-result";
 
 export interface Word {
   text: string;
@@ -32,9 +33,11 @@ export interface PageLayout {
   meanConfidence: number | null;
 }
 
-export class TsvParseError extends Error {
-  override name = "TsvParseError";
-}
+/** The TSV is not in the shape Tesseract writes, so any box made from it
+ * would be wrong. */
+export class TsvParseError extends TaggedError("TsvParseError")<{
+  message: string;
+}> {}
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
@@ -56,7 +59,11 @@ export const parseTsv = (tsv: string) => {
     // The text is the last column and has no tab in it, but keep any extra
     // columns with the text rather than drop them.
     if (cols.length < COLUMNS)
-      throw new TsvParseError(`a TSV row has ${cols.length} columns: ${row}`);
+      return Result.err(
+        new TsvParseError({
+          message: `a TSV row has ${cols.length} columns: ${row}`,
+        }),
+      );
     const level = Number(cols[0]);
     const left = Number(cols[6]);
     const top = Number(cols[7]);
@@ -72,7 +79,9 @@ export const parseTsv = (tsv: string) => {
       const text = cols.slice(11).join("\t").trim();
       if (!text) continue;
       if (width === 0 || height === 0)
-        throw new TsvParseError("a word came before the page row");
+        return Result.err(
+          new TsvParseError({ message: "a word came before the page row" }),
+        );
       const conf = Math.round(Number(cols[10]));
       words.push({
         text,
@@ -90,7 +99,9 @@ export const parseTsv = (tsv: string) => {
   }
 
   if (width === 0 || height === 0)
-    throw new TsvParseError("the TSV has no page row");
+    return Result.err(
+      new TsvParseError({ message: "the TSV has no page row" }),
+    );
 
   const page: PageLayout = {
     width,
@@ -98,5 +109,5 @@ export const parseTsv = (tsv: string) => {
     words,
     meanConfidence: words.length > 0 ? confSum / words.length : null,
   };
-  return page;
+  return Result.ok(page);
 };
